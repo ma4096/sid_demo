@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>System in Development interface</title>
+        <style>
+            #image-collection img {
+                max-width: 300px;
+                max-height: 300px;
+                border: 1px solid grey;
+            }
+
+            #image-collection img:hover {
+                opacity: 0.6;
+                cursor: pointer;
+            }
+
+            #image-collection div {
+                border: 1px solid grey;
+                margin: 10px;
+                width: 305px;
+                height: 335px;
+                text-align: center;
+                float: left;
+            }
+        </style>
+    </head>
+
+    <body>
+        <h1>Systems in Development v0.1</h1>
+        A small local only GUI to show images on the Billard@ISEM system for SiD events and download images from the camera.
+        <p>
+
+        <form>
+            <fieldset>
+                <legend>Configuration</legend>
+                
+                <label for="beamer-ip">Beamer IP:</label>
+                <input type="text" value="192.168.172.129:5000" id="beamer-ip" name="beamer-ip">
+                <!--<input type="text" value="127.0.0.1:5001" id="beamer-ip" name="beamer-ip">-->
+
+                <label for="camera-ip">Camera IP:</label>
+                <input type="text" value="192.168.172.165:5000" id="camera-ip" name="camera-ip">
+
+            </fieldset>
+
+            <fieldset>
+                <legend>Image download from camera</legend>
+                <a download href="" id="image-link">Download</a>
+            </fieldset>
+
+            <fieldset>
+                <legend>Image upload</legend>
+                Upload images, then click on them to display on the beamer. They can be rotated and will be stretched to cover the entire table by the beamer so be aware of the aspect ratio 1:2 for all images.
+                <p>
+                
+                <label for="image-upload">Upload images:</label>
+                <input type="file" id="image-upload" name="image-upload" accept="image/*" multiple>
+            </fieldset>
+        </form>
+
+        <div id="image-collection">
+            <!-- images will get loaded here -->
+        </div>
+
+        <script type="text/javascript">
+            /*
+            Image download from camera handled below
+            */
+            document.getElementById("camera-ip").addEventListener("change", (ev) => {
+                // this updates the download link when the address changes
+                console.log("Hello")
+                let address = "http://" + ev.target.value + "/v1/image";
+                console.log("New image download link:", address);
+
+                document.getElementById("image-link").href = address;
+            })
+
+            /*
+            Image posting to the beamer handled below
+            */
+            
+            document.getElementById("image-upload").addEventListener("change", function () {
+
+                let files = Array.prototype.slice.call(this.files);
+                console.log(files);
+                files.forEach((file) => {
+                    let reader = new FileReader();
+
+                    reader.onload = function (event) {
+                        let base64string = event.target.result;
+
+                        add_image(base64string);
+                    }
+                    reader.readAsDataURL(file); // this triggers the reader.onload event
+                })
+            })
+
+
+            function add_image(src) {
+                let collection = document.getElementById("image-collection");
+
+                let new_container = document.createElement("div");
+
+                let new_image = document.createElement("img");
+                new_image.src = src
+
+                new_container.appendChild(new_image);
+                collection.appendChild(new_container);
+
+                new_image.addEventListener("click", (ev) => {
+                    // when clicking on the image, it gets send to the beamer.
+                    let im = ev.target;
+                    let cleared = im.src.substring(im.src.lastIndexOf(",") + 1);
+
+                    let beamer = document.getElementById("beamer-ip").value;
+                    let address = "http://" + beamer + "/v1/receiveimage";
+
+                    fetch(address, {
+                        method: "POST",
+                        body: Uint8Array.fromBase64(cleared),
+                        headers: {
+                            "Content-Type": "image/*"
+                        }
+                    })
+                })
+
+                let br = document.createElement("br");
+                new_container.appendChild(br)
+
+                // rotations
+                let rotate_cw = document.createElement("button");
+                rotate_cw.innerText = "Rotate clockwise";
+                rotate_cw.addEventListener("click", (ev) => {
+                    let im = ev.target.parentElement.querySelector("img");
+                    im.src = rotateBase64Image90deg(im.src, true);
+                })
+                new_container.appendChild(rotate_cw);
+
+
+                let rotate_acw = document.createElement("button");
+                rotate_acw.innerText = "Rotate anticlockwise";
+                rotate_acw.addEventListener("click", (ev) => {
+                    let im = ev.target.parentElement.querySelector("img");
+                    im.src = rotateBase64Image90deg(im.src, false);
+                })
+                new_container.appendChild(rotate_acw);
+
+                let rm = document.createElement("button");
+                rm.innerText = "x";
+                rm.addEventListener("click", (ev) => {
+                    ev.target.parentElement.remove();
+                })
+                new_container.appendChild(rm);
+            }
+
+            function rotateBase64Image90deg(base64Image, isClockwise) {
+                // create an off-screen canvas
+                var offScreenCanvas = document.createElement('canvas');
+                offScreenCanvasCtx = offScreenCanvas.getContext('2d');
+
+                // cteate Image -> dont take the original image as it is limited to width 300px by css
+                var img = new Image();
+                img.src = base64Image;
+
+                // set its dimension to rotated size
+                offScreenCanvas.height = img.width;
+                offScreenCanvas.width = img.height;
+
+                // rotate and draw source image into the off-screen canvas:
+                if (isClockwise) { 
+                    offScreenCanvasCtx.rotate(90 * Math.PI / 180);
+                    offScreenCanvasCtx.translate(0, -offScreenCanvas.width);
+                } else {
+                    offScreenCanvasCtx.rotate(-90 * Math.PI / 180);
+                    offScreenCanvasCtx.translate(-offScreenCanvas.height, 0);
+                }
+                offScreenCanvasCtx.drawImage(img, 0, 0);
+
+                // encode image to data-uri with base64
+                return offScreenCanvas.toDataURL("image/jpeg", 100);
+            }
+
+        </script>
+
+    <!--<canvas id="hidden-canvas"></canvas>-->
+    </body>
+</html>
